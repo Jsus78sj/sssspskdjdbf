@@ -1,0 +1,280 @@
+import { arc, intersect } from './prims.js';
+import { TAU, angleOf, cross, dist, dot, len, norm, perp, polar, sub } from './vec.js';
+export const GEPS = 1e-9;
+export const clonePt = (p) => [p[0], p[1]];
+export const isCurve = (e) => !!e && (e.type === 'LINE' || e.type === 'ARC' || e.type === 'CIRCLE' || e.type === 'LWPOLYLINE');
+export const signedAngle = (u, v) => Math.atan2(cross(u, v), dot(u, v));
+export const edgeSweep = (e) => 4 * Math.atan(e.bulge);
+export const isArcEdge = (e) => Math.abs(e.bulge) > 1e-12 && dist(e.a, e.b) > GEPS;
+export function edgeCircle(e) {
+const sw = edgeSweep(e), chord = dist(e.a, e.b);
+const r = chord / (2 * Math.sin(Math.abs(sw) / 2));
+const m = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2], d = norm(sub(e.b, e.a));
+const h = r * Math.cos(Math.abs(sw) / 2) * Math.sign(e.bulge);
+return { c: [m[0] - d[1] * h, m[1] + d[0] * h], r };
+}
+export function edgeLength(e) {
+if (!isArcEdge(e))
+return dist(e.a, e.b);
+return edgeCircle(e).r * Math.abs(edgeSweep(e));
+}
+export function edgePoint(e, t) {
+if (t <= 0)
+return clonePt(e.a);
+if (t >= 1)
+return clonePt(e.b);
+if (!isArcEdge(e))
+return [e.a[0] + (e.b[0] - e.a[0]) * t, e.a[1] + (e.b[1] - e.a[1]) * t];
+const { c, r } = edgeCircle(e);
+return polar(c, angleOf(c, e.a) + edgeSweep(e) * t, r);
+}
+export function edgeTangent(e, t) {
+if (!isArcEdge(e))
+return norm(sub(e.b, e.a));
+const { c } = edgeCircle(e), p = edgePoint(e, t), rad = norm(sub(p, c));
+return e.bulge > 0 ? perp(rad) : [rad[1], -rad[0]];
+}
+export function edgeParamRaw(e, p) {
+if (!isArcEdge(e)) {
+const d = sub(e.b, e.a), l2 = dot(d, d);
+return l2 < GEPS * GEPS ? 0 : dot(sub(p, e.a), d) / l2;
+}
+const { c } = edgeCircle(e), sw = edgeSweep(e);
+let da = angleOf(c, p) - angleOf(c, e.a);
+if (sw > 0) {
+da = ((da % TAU) + TAU) % TAU;
+}
+else {
+da = -((((-da) % TAU) + TAU) % TAU);
+}
+return da / sw;
+}
+export function edgeParam(e, p) {
+const t = edgeParamRaw(e, p);
+if (!isArcEdge(e))
+return Math.max(0, Math.min(1, t));
+if (t <= 1)
+return Math.max(0, t);
+const full = TAU / Math.abs(edgeSweep(e));
+return (t - 1) < (full - t) ? 1 : 0;
+}
+export function edgeClosest(e, p) {
+const t = edgeParam(e, p), q = edgePoint(e, t);
+return { t, p: q, d: dist(p, q) };
+}
+export function subEdge(e, t0, t1) {
+const a = edgePoint(e, t0), b = edgePoint(e, t1);
+return { a, b, bulge: isArcEdge(e) ? Math.tan(edgeSweep(e) * (t1 - t0) / 4) : 0 };
+}
+export const reverseEdge = (e) => ({ a: clonePt(e.b), b: clonePt(e.a), bulge: -e.bulge });
+export function edgePrim(e) {
+if (!isArcEdge(e))
+return { k: 'seg', a: e.a, b: e.b };
+const { c, r } = edgeCircle(e), s = angleOf(c, e.a), t = angleOf(c, e.b);
+return e.bulge > 0 ? arc(c, r, s, t) : arc(c, r, t, s);
+}
+export function edgeBox(e) {
+if (!isArcEdge(e))
+return [Math.min(e.a[0], e.b[0]), Math.min(e.a[1], e.b[1]), Math.max(e.a[0], e.b[0]), Math.max(e.a[1], e.b[1])];
+const { c, r } = edgeCircle(e);
+const b = [Math.min(e.a[0], e.b[0]), Math.min(e.a[1], e.b[1]), Math.max(e.a[0], e.b[0]), Math.max(e.a[1], e.b[1])];
+const sw = edgeSweep(e), a0 = angleOf(c, e.a);
+for (let k = -4; k <= 8; k++) {
+const ang = k * Math.PI / 2, t = (sw > 0 ? (((ang - a0) % TAU) + TAU) % TAU : -((((a0 - ang) % TAU) + TAU) % TAU)) / sw;
+if (t > 0 && t < 1) {
+const p = polar(c, ang, r);
+b[0] = Math.min(b[0], p[0]);
+b[1] = Math.min(b[1], p[1]);
+b[2] = Math.max(b[2], p[0]);
+b[3] = Math.max(b[3], p[1]);
+}
+}
+return b;
+}
+const boxesMeet = (a, b, tol) => a[0] <= b[2] + tol && b[0] <= a[2] + tol && a[1] <= b[3] + tol && b[1] <= a[3] + tol;
+export function edgeIntersections(e, f) {
+if (!boxesMeet(edgeBox(e), edgeBox(f), 1e-7))
+return [];
+const out = [];
+for (const p of intersect(edgePrim(e), edgePrim(f))) {
+if (out.some((q) => dist(q.p, p) < 1e-9))
+continue;
+out.push({ p, t: edgeParam(e, p), u: edgeParam(f, p) });
+}
+return out;
+}
+export function edgeArea(e) {
+let a = (e.a[0] * e.b[1] - e.b[0] * e.a[1]) / 2;
+if (isArcEdge(e)) {
+const { r } = edgeCircle(e), sw = edgeSweep(e);
+a += (r * r / 2) * (sw - Math.sin(sw));
+}
+return a;
+}
+export const pathArea = (edges) => edges.reduce((s, e) => s + edgeArea(e), 0);
+export function entityPath(e) {
+if (e.type === 'LINE')
+return { kind: 'LINE', closed: false, edges: [{ a: clonePt(e.a), b: clonePt(e.b), bulge: 0 }], src: e };
+if (e.type === 'ARC') {
+let sw = ((e.a1 - e.a0) % TAU + TAU) % TAU;
+if (sw < 1e-12)
+sw = TAU;
+const a = polar(e.c, e.a0, e.r), b = polar(e.c, e.a1, e.r);
+if (sw > TAU - 1e-9) {
+const m = polar(e.c, e.a0 + Math.PI, e.r);
+return { kind: 'ARC', closed: false, edges: [{ a, b: m, bulge: 1 }, { a: m, b, bulge: 1 }], src: e };
+}
+return { kind: 'ARC', closed: false, edges: [{ a, b, bulge: Math.tan(sw / 4) }], src: e };
+}
+if (e.type === 'CIRCLE') {
+const a = polar(e.c, 0, e.r), m = polar(e.c, Math.PI, e.r);
+return { kind: 'CIRCLE', closed: true, edges: [{ a, b: m, bulge: 1 }, { a: m, b: clonePt(a), bulge: 1 }], src: e };
+}
+if (e.type === 'LWPOLYLINE') {
+const n = e.pts.length;
+if (n < 2)
+return null;
+const count = e.closed ? n : n - 1, edges = [];
+for (let i = 0; i < count; i++) {
+const p = e.pts[i], q = e.pts[(i + 1) % n];
+edges.push({ a: [p[0], p[1]], b: [q[0], q[1]], bulge: p[2] ?? 0 });
+}
+return { kind: 'LWPOLYLINE', closed: !!e.closed, edges, src: e };
+}
+return null;
+}
+export const pathEnd = (p) => p.edges.length;
+export function pathPoint(path, s) {
+const n = path.edges.length;
+if (path.closed)
+s = ((s % n) + n) % n;
+const i = Math.min(n - 1, Math.max(0, Math.floor(s)));
+return edgePoint(path.edges[i], Math.max(0, Math.min(1, s - i)));
+}
+export function pathTangent(path, s) {
+const n = path.edges.length;
+if (path.closed)
+s = ((s % n) + n) % n;
+const i = Math.min(n - 1, Math.max(0, Math.floor(s)));
+return edgeTangent(path.edges[i], Math.max(0, Math.min(1, s - i)));
+}
+export function pathClosest(path, p) {
+let best = { s: 0, p: path.edges[0].a, d: Infinity, i: 0 };
+path.edges.forEach((e, i) => {
+const c = edgeClosest(e, p);
+if (c.d < best.d - 1e-12)
+best = { s: i + c.t, p: c.p, d: c.d, i };
+});
+return best;
+}
+export const pathLength = (path) => path.edges.reduce((s, e) => s + edgeLength(e), 0);
+export function pathSlice(path, s0, s1) {
+const n = path.edges.length, out = [];
+if (s1 - s0 < 1e-12)
+return out;
+for (let k = Math.floor(s0); k < Math.ceil(s1 - 1e-12); k++) {
+const i = ((k % n) + n) % n;
+if (!path.closed && (k < 0 || k >= n))
+continue;
+const t0 = Math.max(0, s0 - k), t1 = Math.min(1, s1 - k);
+if (t1 - t0 < 1e-12)
+continue;
+const e = path.edges[i];
+out.push(t0 <= 0 && t1 >= 1 ? { a: clonePt(e.a), b: clonePt(e.b), bulge: e.bulge } : subEdge(e, t0, t1));
+}
+return out.filter((e) => dist(e.a, e.b) > 1e-12 || out.length === 1);
+}
+export function baseProps(e) {
+const b = e;
+return {
+layer: b.layer,
+...(b.color !== undefined ? { color: b.color } : {}),
+...(b.trueColor !== undefined ? { trueColor: b.trueColor } : {}),
+...(b.linetype !== undefined ? { linetype: b.linetype } : {}),
+...(b.ltScale !== undefined ? { ltScale: b.ltScale } : {}),
+...(b.lineweight !== undefined ? { lineweight: b.lineweight } : {}),
+};
+}
+export function edgesToPts(edges, closed) {
+const pts = edges.map((e) => [e.a[0], e.a[1], e.bulge]);
+if (!closed && edges.length) {
+const l = edges[edges.length - 1];
+pts.push([l.b[0], l.b[1], 0]);
+}
+return pts;
+}
+export function entityFromEdges(src, edges, closed = false) {
+if (!edges.length)
+return null;
+const props = baseProps(src);
+if (src.type === 'LINE')
+return { ...props, type: 'LINE', a: clonePt(edges[0].a), b: clonePt(edges[edges.length - 1].b) };
+if (src.type === 'ARC' || src.type === 'CIRCLE') {
+const sweep = edges.reduce((s, e) => s + edgeSweep(e), 0);
+if (closed || Math.abs(sweep) >= TAU - 1e-9)
+return { ...props, type: 'CIRCLE', c: clonePt(src.c), r: src.r };
+const s = angleOf(src.c, edges[0].a), t = angleOf(src.c, edges[edges.length - 1].b);
+return sweep > 0 ? { ...props, type: 'ARC', c: clonePt(src.c), r: src.r, a0: s, a1: t } : { ...props, type: 'ARC', c: clonePt(src.c), r: src.r, a0: t, a1: s };
+}
+if (src.type === 'LWPOLYLINE') {
+return { ...props, type: 'LWPOLYLINE', pts: edgesToPts(edges, closed), closed, ...(src.width !== undefined ? { width: src.width } : {}), ...(src.source !== undefined ? { source: src.source } : {}) };
+}
+return null;
+}
+export function polylineFrom(props, edges, closed, extra = {}) {
+return { ...props, type: 'LWPOLYLINE', pts: edgesToPts(edges, closed), closed, ...(extra.width !== undefined ? { width: extra.width } : {}), ...(extra.source !== undefined ? { source: extra.source } : {}) };
+}
+export const FAR = 1e8;
+export function boundaryEdges(e, extend = false, splinePoints) {
+const path = entityPath(e);
+if (path) {
+if (!extend)
+return path.edges;
+if (e.type === 'LINE') {
+const d = norm(sub(e.b, e.a));
+return len(d) ? [{ a: [e.a[0] - d[0] * FAR, e.a[1] - d[1] * FAR], b: [e.a[0] + d[0] * FAR, e.a[1] + d[1] * FAR], bulge: 0 }] : [];
+}
+if (e.type === 'ARC')
+return entityPath({ ...e, type: 'CIRCLE' }).edges;
+return path.edges;
+}
+if (e.type === 'ELLIPSE') {
+const n = 128, r = Math.hypot(e.major[0], e.major[1]), rot = Math.atan2(e.major[1], e.major[0]);
+let sw = e.a1 - e.a0;
+while (sw <= 0)
+sw += TAU;
+if (sw > TAU)
+sw = TAU;
+const pts = [];
+const steps = Math.max(8, Math.ceil(n * sw / TAU));
+for (let i = 0; i <= steps; i++) {
+const t = e.a0 + sw * i / steps, x = r * Math.cos(t), y = r * e.ratio * Math.sin(t);
+pts.push([e.c[0] + x * Math.cos(rot) - y * Math.sin(rot), e.c[1] + x * Math.sin(rot) + y * Math.cos(rot)]);
+}
+return pts.slice(1).map((p, i) => ({ a: pts[i], b: p, bulge: 0 }));
+}
+if (e.type === 'SPLINE') {
+const pts = splinePoints?.(e) ?? e.pts;
+if (!pts || pts.length < 2)
+return [];
+const out = pts.slice(1).map((p, i) => ({ a: pts[i], b: p, bulge: 0 }));
+if (e.closed)
+out.push({ a: pts[pts.length - 1], b: pts[0], bulge: 0 });
+return out;
+}
+return [];
+}
+export function pathBreaks(path, cutters) {
+const out = [];
+path.edges.forEach((e, i) => {
+for (const f of cutters)
+for (const x of edgeIntersections(e, f)) {
+let s = i + x.t;
+if (path.closed && s >= path.edges.length - 1e-12)
+s = 0;
+if (!out.some((y) => Math.abs(y - s) < 1e-9 || dist(pathPoint(path, y), x.p) < 1e-9))
+out.push(s);
+}
+});
+return out.sort((a, b) => a - b);
+}

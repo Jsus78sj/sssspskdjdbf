@@ -1,0 +1,154 @@
+/* ═══ تنظيف واجهة الهاتف — المرحلة ١ (بناء ١٩) ═══
+   اللقطة الحقيقية (٣٩٨×٨٥٣) أظهرت في الحالة الهادئة: شريط بحثٍ عائماً
+   وسط الرسم (يكرّر زرّ البحث في الترويسة)، عمودَ تكبيرٍ بطول ٣٣٣ بكسلاً،
+   وبوصلةً وشارتين وزرَّي مساعدةٍ وقائمةٍ فوق الرسم، وأزراراً دون ٤٤ بكسلاً.
+   هذه الورقة آخرُ ما يُحمَّل: تتجاوز touch.css على الهاتف وحده، ولا تمسّ
+   سطح المكتب ولا وضعَ الرسم (html.cdDraw يُخفي أغلبَ هذا أصلاً). */
+@media (max-width:768px){
+  /* ١. البحث موجودٌ في الترويسة (#srchBtn) — لا نسخةَ ثانيةً فوق الرسم */
+  #thumb{display:none !important}
+
+  /* ٢. التنقّل: أربعةُ أزرارٍ بدل سبعة (ملاءمة · تكبير · تصغير · تحريك) */
+  #navbar{inset-block-start:10px; padding:var(--s-2); gap:0}
+  #navbar>button:nth-child(2),
+  #navbar>button:nth-child(3),
+  #navbar>button:nth-child(7){display:none}
+
+  /* ٣. البوصلة والشارتان: خارج الرسم (المقياس يبقى في صفّ الحالة) */
+  #compass, #vpLabel{display:none !important}
+
+  /* ٤. زرّا المساعدة والقائمة: زرّ المساعدة في الترويسة أيقونةً فقط،
+        والعائمُ يُحذف؛ زرُّ اللوحات يلزم ركنَ منطقة الرسم لا شريطَ الأوامر */
+  body .hb-fab{display:none !important}
+  .hb-open-btn{inline-size:44px; block-size:44px; padding:0; font-size:0;
+    flex:none; display:flex; align-items:center; justify-content:center}
+  .hb-open-btn::before{content:"؟"; font-size:18px}
+  #fabDock{bottom:calc(var(--stageBot,0px) + 10px) !important}
+
+  /* ٥. كلُّ هدفٍ لمسيٍّ ٤٤ بكسلاً على الأقل */
+  /* الأسهم والمطوي: يبقى شكلُها صغيراً كي لا يغطّيا أولَ أداة، ومساحةُ
+     اللمس ٤٤ بكسلاً بعنصرٍ شفّافٍ حولها */
+  #rbToggle,.rbArr{position:relative}
+  .rbArr{position:absolute; inline-size:28px}
+  #rbToggle::after,.rbArr::after{content:""; position:absolute;
+    inset-block:0; inset-inline:-8px}
+  /* «ملاءمة» مكرّرةٌ بين الترويسة وعمود التنقّل */
+  #qat [data-act="fit"]{display:none !important}
+  #clFoldBtn,#clPrintBtn,#clMenuBtn{
+    inline-size:44px; block-size:44px; min-inline-size:44px; min-block-size:44px}
+}
+
+/* ٣٦٠ بكسلاً وما حولها: الترويسةُ تتّسع لأزرارها كلّها بلا تمرير */
+@media (max-width:480px){
+  #top{gap:2px; padding-inline:4px}
+  #appBtn{padding-inline:8px}
+  #qat .dv,#top>.dv{display:none}
+}
+
+/* ═══ المرحلة ٣ — حقلٌ واحد: زرُّ البحث داخل سطر الأوامر (يُنشأ في palette.js) ═══ */
+#clSearch{display:none}
+
+/* ═══ المرحلة ٢ — الشريطُ السفليّ: صفٌّ واحدٌ للحالة، ومنزلقٌ لا يتجاوز الشاشة ═══
+   (هاتفٌ عموديّ فقط؛ الأفقيُّ في المرحلة ٥) */
+@media (max-width:768px) and (orientation:portrait){
+  /* ١. #side المغلق كان يمتدّ ٤٢ بكسلاً تحت الشاشة ويُرى نصُّه تحت الشريط:
+        يُخفى تماماً حتى يُفتح (.open) أو يُلمَح (.peek) */
+  #side:not(.open):not(.peek), #sideE:not(.open):not(.peek){
+    visibility:hidden; pointer-events:none;
+    transition:transform var(--t-sheet) var(--ease), visibility 0s linear .3s}
+  #side.open,#side.peek,#sideE.open,#sideE.peek{visibility:visible}
+
+  /* ٢. صفُّ الحالة: الأهمُّ أولاً (إحداثيات · شبكة · تعامد · التقاط · مقياس ·
+        تنبيه) والباقي بعدها بالتمرير؛ المكرَّرُ من الترويسة يُخفى */
+  #stItems{overflow-x:auto; scrollbar-width:none; gap:2px}
+  #stItems::-webkit-scrollbar{display:none}
+  #stItems>.dv,#stItems>.gap{display:none}
+  #stItems>[data-sti]{order:20}
+  #stItems>[data-sti="pos"]{order:0}
+  #stItems>[data-sti="grid"]{order:1}
+  #stItems>[data-sti="ortho"]{order:2}
+  #stItems>[data-sti="snap"]{order:3}
+  #stItems>[data-sti="scale"]{order:4}
+  #stItems>[data-sti="warn"]{order:5}
+  #stItems>[data-sti="undo"],#stItems>[data-sti="redo"],
+  #stItems>[data-sti="fit"],#stItems>[data-sti="save"],
+  #stItems>[data-sti="hist"],#stItems>[data-sti="joins"],
+  #stItems>[data-sti="solo"],#stItems>[data-sti="theme"],
+  #stItems>[data-sti="ver"],#stItems>[data-sti="info"],
+  #stItems>[data-sti="hint"]{display:none !important}
+  #stPos{font-size:11px; padding-inline:4px}
+  #status button{border-radius:var(--r2)}
+  /* ٣. شريطُ الطابق كان يقتطع ٣٠٪ من الصفّ ويُقصّ («فار»): صار شارةً
+        عائمةً أسفل الرسم بجوار زرّ اللوحات (التراكبُ الزجاجيّ يُطفأ هنا لأنه يجعل
+        position:fixed نسبيّاً للشريط) */
+  #status{backdrop-filter:none; -webkit-backdrop-filter:none}
+  #lvlBar{position:fixed !important; inset-block-end:calc(var(--stageBot,0px) + 10px);
+    inset-inline-start:8px; z-index:var(--z-chrome); max-width:calc(100vw - 76px) !important;
+    margin:0 !important; height:auto !important; padding:0 4px !important;
+    background:color-mix(in srgb,var(--bg2) 88%,transparent) !important;
+    box-shadow:var(--sh2); overflow-x:auto !important; scrollbar-width:none; flex-wrap:nowrap}
+  #lvlBar>button{min-block-size:44px; min-inline-size:44px; padding-inline:2px !important; margin:0 !important}
+  #lvlBar{gap:2px !important}
+  #lvlBar>span{white-space:nowrap; font-size:12px}
+}
+
+/* ٤. الشريطُ السفليّ أقصر: اسمُ المجموعة تحت الأزرار يُخفى (الأزرارُ
+      مسمّاةٌ بنفسها) فيهبط من ١٧٢ إلى نحو ١٤٠ بكسلاً والرسمُ يكبر */
+@media (max-width:768px) and (orientation:portrait){
+  #rbPanes .rbpFoot{display:none}
+  #rbPanes .rbPane{min-height:0}
+  #rbPanes .rbp{padding-block-end:2px; margin-block-end:4px}
+  .rbBig{min-height:60px !important}
+}
+
+/* المرحلة ٣: البحثُ يسكن سطرَ الأوامر؛ يُخفى زرُّه في الترويسة وزرُّ طباعة السجلّ */
+@media (max-width:768px){
+  #srchBtn,#clPrintBtn{display:none !important}
+  #clSearch{display:inline-flex; align-items:center; justify-content:center;
+    inline-size:44px; block-size:44px; flex:none; background:transparent;
+    color:var(--fg2); border:0; border-radius:var(--r2); cursor:pointer}
+  #clSearch:active{background:var(--hov)}
+  #clIn::placeholder{font-size:12px}
+}
+
+/* ═══ المرحلة ٥ — الهاتف أفقيّاً (٨٥٣×٣٩٨ وما يشبهه) ═══
+   الرسمُ كان ٢١٣ بكسلاً من ٣٩٨ تحت شريطين وبوصلةٍ وشارتين وزرَّين عائمين.
+   نفسُ قواعد العموديّ: الأهمُّ في صفّ الحالة، والعائماتُ تُخفى. */
+@media (max-height:500px) and (orientation:landscape) and (pointer:coarse){
+  #thumb,#compass,#vpLabel{display:none !important}
+  body .hb-fab{display:none !important}
+  .hb-open-btn{inline-size:44px; block-size:44px; padding:0; font-size:0;
+    flex:none; display:flex; align-items:center; justify-content:center}
+  .hb-open-btn::before{content:"؟"; font-size:18px}
+  #navbar>button:nth-child(2),#navbar>button:nth-child(3),
+  #navbar>button:nth-child(7){display:none}
+  #stItems{overflow-x:auto; scrollbar-width:none; gap:2px}
+  #stItems::-webkit-scrollbar{display:none}
+  #stItems>.dv,#stItems>.gap{display:none}
+  #stItems>[data-sti]{order:20}
+  #stItems>[data-sti="pos"]{order:0}
+  #stItems>[data-sti="grid"]{order:1}
+  #stItems>[data-sti="ortho"]{order:2}
+  #stItems>[data-sti="snap"]{order:3}
+  #stItems>[data-sti="scale"]{order:4}
+  #stItems>[data-sti="warn"]{order:5}
+  #stItems>[data-sti="undo"],#stItems>[data-sti="redo"],
+  #stItems>[data-sti="fit"],#stItems>[data-sti="save"],
+  #stItems>[data-sti="hist"],#stItems>[data-sti="joins"],
+  #stItems>[data-sti="solo"],#stItems>[data-sti="theme"],
+  #stItems>[data-sti="ver"],#stItems>[data-sti="info"],
+  #stItems>[data-sti="hint"]{display:none !important}
+  #status button{border-radius:var(--r2)}
+  #status{backdrop-filter:none; -webkit-backdrop-filter:none}
+  #lvlBar{position:fixed !important; inset-block-end:calc(var(--stageBot,0px) + 8px);
+    inset-inline-start:8px; z-index:var(--z-chrome); max-width:calc(100vw - 120px) !important;
+    margin:0 !important; height:auto !important; padding:0 4px !important; gap:2px !important;
+    background:color-mix(in srgb,var(--bg2) 88%,transparent) !important;
+    box-shadow:var(--sh2); overflow-x:auto !important; scrollbar-width:none; flex-wrap:nowrap}
+  #lvlBar>button{min-block-size:44px; min-inline-size:44px; padding-inline:2px !important; margin:0 !important}
+  #lvlBar>span{white-space:nowrap; font-size:12px}
+  #srchBtn,#clPrintBtn{display:none !important}
+  #clSearch{display:inline-flex; align-items:center; justify-content:center;
+    inline-size:44px; block-size:44px; flex:none; background:transparent;
+    color:var(--fg2); border:0; border-radius:var(--r2); cursor:pointer}
+}

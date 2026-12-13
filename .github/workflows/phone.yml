@@ -1,0 +1,30 @@
+# فحصُ الهاتف في متصفّحٍ حقيقيّ (كروم · 398×853 · لمسٌ محاكى) — لا يعمل على جهازٍ حقيقيّ.
+# مستقلّ عن بناء الـAPK: فشلُه يظهر أحمر لكنّه لا يوقف الإصدار. playwright-core يُثبَّت
+# هنا فقط (--no-save) فلا يدخل package.json: التطبيق يبقى بلا اعتماديات.
+name: Phone check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-audit --no-fund playwright-core
+      - name: Serve
+        run: |
+          python3 -m http.server 8931 >/tmp/serve.log 2>&1 &
+          sleep 2
+      - name: Input panel (light + dark)
+        run: node scripts/phone-check/input-panel.mjs

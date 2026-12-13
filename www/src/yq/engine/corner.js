@@ -1,0 +1,462 @@
+import { lineLine } from './prims.js';
+import { TAU, add, angleOf, ccwSweep, cross, dist, dot, len, mulS, norm, perp, polar, sub } from './vec.js';
+import { baseProps, clonePt, edgeCircle, edgeClosest, entityPath, isArcEdge, signedAngle } from './curve.js';
+const fail = (error) => ({ ok: false, error });
+function objOf(pk) {
+const e = pk.ent;
+if (e.type === 'LINE')
+return dist(e.a, e.b) > 1e-12 ? { ent: e, p: pk.p, sup: { kind: 'line', a: e.a, b: e.b } } : null;
+if (e.type === 'ARC')
+return { ent: e, p: pk.p, sup: { kind: 'arc', c: e.c, r: e.r, a0: e.a0, a1: e.a1 } };
+if (e.type === 'CIRCLE')
+return { ent: e, p: pk.p, sup: { kind: 'circle', c: e.c, r: e.r } };
+if (e.type === 'LWPOLYLINE') {
+const path = entityPath(e);
+if (!path)
+return null;
+let best = { i: -1, d: Infinity };
+path.edges.forEach((x, i) => { if (dist(x.a, x.b) < 1e-12)
+return; const c = edgeClosest(x, pk.p); if (c.d < best.d - 1e-12)
+best = { i, d: c.d }; });
+if (best.i < 0)
+return null;
+const x = path.edges[best.i];
+if (isArcEdge(x)) {
+const { c, r } = edgeCircle(x), s = angleOf(c, x.a), t = angleOf(c, x.b);
+return { ent: e, p: pk.p, seg: best.i, sup: x.bulge > 0 ? { kind: 'arc', c, r, a0: s, a1: t } : { kind: 'arc', c, r, a0: t, a1: s } };
+}
+return { ent: e, p: pk.p, seg: best.i, sup: { kind: 'line', a: x.a, b: x.b } };
+}
+return null;
+}
+function cornerProps(a, b) {
+return a.layer === b.layer ? baseProps(a) : { layer: '' };
+}
+function trimSupport(o, T) {
+const s = o.sup;
+if (s.kind === 'line') {
+const d = norm(sub(s.b, s.a));
+let sg = dot(sub(o.p, T), d);
+if (Math.abs(sg) < 1e-12)
+sg = dot(sub(s.a, T), d) + dot(sub(s.b, T), d);
+const u = sg >= 0 ? d : mulS(d, -1);
+const da = dot(sub(s.a, T), u), db = dot(sub(s.b, T), u);
+if (Math.max(da, db) <= 1e-9)
+return null;
+const keepA = da >= db;
+return keepA ? { geo: { kind: 'line', a: s.a, b: T }, k: u, replacedStart: false } : { geo: { kind: 'line', a: T, b: s.b }, k: u, replacedStart: true };
+}
+if (s.kind === 'circle') {
+const t = perp(norm(sub(T, s.c)));
+return { geo: s, k: dot(t, sub(o.p, T)) >= 0 ? t : mulS(t, -1), replacedStart: false };
+}
+const th = angleOf(s.c, T), ph = angleOf(s.c, o.p), sw = ccwSweep(s.a0, s.a1);
+const relT = ((th - s.a0) % TAU + TAU) % TAU, relP = ((ph - s.a0) % TAU + TAU) % TAU;
+const ccwT = perp(norm(sub(T, s.c)));
+const A = { ...s, a0: th }, B = { ...s, a1: th };
+let useA;
+if (relT <= sw + 1e-9)
+useA = relP >= relT;
+else
+useA = ccwSweep(th, s.a0) <= ccwSweep(s.a1, th);
+if (ccwSweep(useA ? A.a0 : B.a0, useA ? A.a1 : B.a1) < 1e-9)
+return null;
+return useA ? { geo: A, k: ccwT, replacedStart: true } : { geo: B, k: mulS(ccwT, -1), replacedStart: false };
+}
+function supEntity(o, g) {
+const props = baseProps(o.ent);
+if (g.kind === 'line')
+return { ...props, type: 'LINE', a: clonePt(g.a), b: clonePt(g.b) };
+if (g.kind === 'arc')
+return { ...props, type: 'ARC', c: clonePt(g.c), r: g.r, a0: g.a0, a1: g.a1 };
+return { ...props, type: 'CIRCLE', c: clonePt(g.c), r: g.r };
+}
+function filletArc(C, r, T1, T2, k1) {
+const tc = perp(norm(sub(T1, C)));
+const fromT1 = dot(tc, mulS(k1, -1)) > 0;
+return fromT1 ? { a0: angleOf(C, T1), a1: angleOf(C, T2), fromT1 } : { a0: angleOf(C, T2), a1: angleOf(C, T1), fromT1 };
+}
+function foot(s, p) {
+if (s.kind === 'line') {
+const d = norm(sub(s.b, s.a));
+return add(s.a, mulS(d, dot(sub(p, s.a), d)));
+}
+const v = sub(p, s.c), l = len(v);
+return l < 1e-12 ? polar(s.c, 0, s.r) : add(s.c, mulS(v, s.r / l));
+}
+function offsets(s, r) {
+if (s.kind === 'line') {
+const n = perp(norm(sub(s.b, s.a)));
+return r === 0 ? [{ kind: 'line', a: s.a, b: s.b }] : [-1, 1].map((g) => ({ kind: 'line', a: add(s.a, mulS(n, g * r)), b: add(s.b, mulS(n, g * r)) }));
+}
+return (r === 0 ? [s.r] : [s.r + r, s.r - r]).filter((x) => x > 1e-12).map((x) => ({ kind: 'circle', c: s.c, r: x }));
+}
+function lineCircleAll(a, b, c, r) {
+const d = norm(sub(b, a)), f = sub(a, c), B = dot(f, d), C = dot(f, f) - r * r;
+let disc = B * B - C;
+if (disc < -1e-9 * Math.max(1, r * r))
+return [];
+disc = Math.max(0, disc);
+const s = Math.sqrt(disc);
+return s < 1e-12 ? [add(a, mulS(d, -B))] : [add(a, mulS(d, -B - s)), add(a, mulS(d, -B + s))];
+}
+function circleCircleAll(c1, r1, c2, r2) {
+const d = dist(c1, c2);
+if (d < 1e-12 || d > r1 + r2 + 1e-9 || d < Math.abs(r1 - r2) - 1e-9)
+return [];
+const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, r1 * r1 - a * a));
+const u = mulS(sub(c2, c1), 1 / d), m = add(c1, mulS(u, a));
+return h < 1e-12 ? [m] : [[m[0] - u[1] * h, m[1] + u[0] * h], [m[0] + u[1] * h, m[1] - u[0] * h]];
+}
+function offInter(a, b) {
+if (a.kind === 'line' && b.kind === 'line') {
+const x = lineLine(a.a, a.b, b.a, b.b);
+return x ? [x] : [];
+}
+if (a.kind === 'line' && b.kind === 'circle')
+return lineCircleAll(a.a, a.b, b.c, b.r);
+if (a.kind === 'circle' && b.kind === 'line')
+return lineCircleAll(b.a, b.b, a.c, a.r);
+if (a.kind === 'circle' && b.kind === 'circle')
+return circleCircleAll(a.c, a.r, b.c, b.r);
+return [];
+}
+function candidates(o1, o2, r) {
+const out = [];
+for (const f of offsets(o1.sup, r))
+for (const g of offsets(o2.sup, r))
+for (const C of offInter(f, g)) {
+const T1 = r === 0 ? C : foot(o1.sup, C), T2 = r === 0 ? C : foot(o2.sup, C);
+if (r > 0 && (Math.abs(dist(C, T1) - r) > 1e-6 * Math.max(1, r) || Math.abs(dist(C, T2) - r) > 1e-6 * Math.max(1, r)))
+continue;
+out.push({ C, T1, T2 });
+}
+return out;
+}
+const ptsOf = (pl) => pl.pts.map((p) => [p[0], p[1], p[2] ?? 0, ...p.slice(3)]);
+function cornerBulge(arcInfo, fromP) {
+if (!arcInfo)
+return 0;
+const sw = ccwSweep(arcInfo.a0, arcInfo.a1), b = Math.tan(sw / 4);
+return fromP ? b : -b;
+}
+function lineCorner(o1, o2) {
+const s1 = o1.sup, s2 = o2.sup;
+const X = lineLine(s1.a, s1.b, s2.a, s2.b);
+if (!X)
+return 'parallel';
+const dir = (s, p) => {
+const d = norm(sub(s.b, s.a));
+let sg = dot(sub(p, X), d);
+if (Math.abs(sg) < 1e-9)
+sg = dot(sub(s.a, X), d) + dot(sub(s.b, X), d);
+const u = sg >= 0 ? d : mulS(d, -1);
+return { u, far: Math.max(dot(sub(s.a, X), u), dot(sub(s.b, X), u)) };
+};
+const a = dir(s1, o1.p), b = dir(s2, o2.p);
+return { X, u1: a.u, u2: b.u, far1: a.far, far2: b.far };
+}
+function writeBack(o1, o2, plan, trim, kind) {
+const props = cornerProps(o1.ent, o2.ent);
+const zero = dist(plan.T1, plan.T2) < 1e-9;
+const cornerEnt = zero ? null : plan.arc
+? { ...props, type: 'ARC', c: plan.arc.C, r: plan.arc.r, a0: plan.arc.a0, a1: plan.arc.a1 }
+: { ...props, type: 'LINE', a: clonePt(plan.T1), b: clonePt(plan.T2) };
+if (!trim)
+return { ok: true, updates: [], add: cornerEnt ? [cornerEnt] : [], corner: cornerEnt };
+const arcFromT1 = plan.arc ? plan.arc.fromT1 : true;
+const updates = [];
+const add = [];
+let merged = false;
+const polyEnd = (o, g, T, isFirst) => {
+if (o.ent.type !== 'LWPOLYLINE')
+return null;
+const pl = o.ent, n = pl.pts.length, seg = o.seg;
+if (pl.closed || g.kind !== 'line')
+return 'bad';
+const pts = ptsOf(pl);
+const lastSeg = n - 2;
+const movesStart = dist(g.a, T) < 1e-9 && seg === 0;
+const movesEnd = dist(g.b, T) < 1e-9 && seg === lastSeg;
+if (!movesStart && !movesEnd)
+return 'bad';
+const other = isFirst ? plan.T2 : plan.T1;
+const fromThis = isFirst ? arcFromT1 : !arcFromT1;
+if (movesEnd) {
+pts[n - 1] = [T[0], T[1], 0];
+if (!zero && !merged) {
+pts[n - 1][2] = cornerBulge(plan.arc, fromThis);
+pts.push([other[0], other[1], 0]);
+merged = true;
+}
+}
+else {
+pts[0] = [T[0], T[1], pts[0][2]];
+if (!zero && !merged) {
+pts.unshift([other[0], other[1], cornerBulge(plan.arc, !fromThis)]);
+merged = true;
+}
+}
+return { ...pl, pts };
+};
+const p1 = polyEnd(o1, plan.g1, plan.T1, true);
+if (p1 === 'bad')
+return fail('notEndSegment');
+const p2 = polyEnd(o2, plan.g2, plan.T2, false);
+if (p2 === 'bad')
+return fail('notEndSegment');
+if (p1)
+updates.push({ id: o1.ent.id, ent: p1 });
+else if (o1.sup.kind !== 'circle')
+updates.push({ id: o1.ent.id, ent: supEntity(o1, plan.g1) });
+if (p2)
+updates.push({ id: o2.ent.id, ent: p2 });
+else if (o2.sup.kind !== 'circle')
+updates.push({ id: o2.ent.id, ent: supEntity(o2, plan.g2) });
+if (cornerEnt && !merged)
+add.push(cornerEnt);
+void kind;
+return { ok: true, updates, add, corner: cornerEnt };
+}
+function samePolyline(o1, o2, make) {
+const pl = o1.ent, n = pl.pts.length, segs = pl.closed ? n : n - 1;
+let i = o1.seg, j = o2.seg;
+if (i === j)
+return fail('sameObject');
+let a = i, b = j;
+if ((a + 1) % n === b && (pl.closed || a + 1 < n)) {   }
+else if ((b + 1) % n === a && (pl.closed || b + 1 < n)) {
+[a, b] = [b, a];
+}
+else
+return fail('notAdjacent');
+if (b >= segs)
+return fail('notAdjacent');
+const first = a === i ? o1 : o2, second = a === i ? o2 : o1;
+if (first.sup.kind !== 'line' || second.sup.kind !== 'line')
+return fail('unsupported');
+const lc = lineCorner(first, second);
+if (typeof lc === 'string')
+return fail(lc);
+const V = first.sup.b;
+if (dot(sub(V, lc.X), lc.u1) > 1e-9 || dot(sub(V, lc.X), lc.u2) > 1e-9)
+return fail('noSolution');
+const r = make(lc);
+if (typeof r === 'string')
+return fail(r);
+const pts = ptsOf(pl), v = b;
+const lenA = dist(first.sup.a, V) + dist(V, lc.X), lenB = dist(second.sup.b, V) + dist(V, lc.X);
+if (r.d1 > lenA + 1e-9 || r.d2 > lenB + 1e-9)
+return fail(r.arc ? 'radius' : 'distance');
+const orig = pts[v];
+const repl = dist(r.T1, r.T2) < 1e-9 ? [[r.T1[0], r.T1[1], orig[2] ?? 0]] : [[r.T1[0], r.T1[1], r.arc ? cornerBulge(r.arc, r.arc.fromT1) : 0], [r.T2[0], r.T2[1], orig[2] ?? 0]];
+pts.splice(v, 1, ...repl);
+return { ok: true, updates: [{ id: pl.id, ent: { ...pl, pts } }], add: [], corner: null };
+}
+export function fillet(k1, k2, radius, o = {}) {
+const trim = o.trim !== false;
+const o1 = objOf(k1), o2 = objOf(k2);
+if (!o1 || !o2)
+return fail('unsupported');
+if (o1.ent.id === o2.ent.id) {
+if (o1.ent.type !== 'LWPOLYLINE')
+return fail('sameObject');
+return samePolyline(o1, o2, (lc) => {
+const th = Math.acos(Math.max(-1, Math.min(1, dot(lc.u1, lc.u2))));
+if (th < 1e-9 || th > Math.PI - 1e-9)
+return 'collinear';
+const td = radius / Math.tan(th / 2);
+const T1 = add(lc.X, mulS(lc.u1, td)), T2 = add(lc.X, mulS(lc.u2, td));
+if (radius === 0)
+return { T1, T2, d1: 0, d2: 0, arc: null };
+const C = add(lc.X, mulS(norm(add(lc.u1, lc.u2)), radius / Math.sin(th / 2)));
+return { T1, T2, d1: td, d2: td, arc: { C, r: radius, ...filletArc(C, radius, T1, T2, lc.u1) } };
+});
+}
+if (o1.sup.kind === 'line' && o2.sup.kind === 'line') {
+const lc = lineCorner(o1, o2);
+if (lc === 'parallel')
+return parallelFillet(o1, o2, trim);
+if (typeof lc === 'string')
+return fail(lc);
+const th = Math.acos(Math.max(-1, Math.min(1, dot(lc.u1, lc.u2))));
+if (th < 1e-9 || th > Math.PI - 1e-9)
+return fail('collinear');
+const td = radius / Math.tan(th / 2);
+if (lc.far1 < td - 1e-9 || lc.far2 < td - 1e-9)
+return fail('radius');
+const T1 = add(lc.X, mulS(lc.u1, td)), T2 = add(lc.X, mulS(lc.u2, td));
+const g1 = trimSupport({ ...o1, p: add(T1, lc.u1) }, T1), g2 = trimSupport({ ...o2, p: add(T2, lc.u2) }, T2);
+if (!g1 || !g2)
+return fail('radius');
+if (radius === 0)
+return writeBack(o1, o2, { T1, T2, arc: null, g1: g1.geo, g2: g2.geo }, trim, 'fillet');
+const C = add(lc.X, mulS(norm(add(lc.u1, lc.u2)), radius / Math.sin(th / 2)));
+return writeBack(o1, o2, { T1, T2, arc: { C, r: radius, ...filletArc(C, radius, T1, T2, lc.u1) }, g1: g1.geo, g2: g2.geo }, trim, 'fillet');
+}
+const cands = candidates(o1, o2, radius);
+if (!cands.length)
+return fail(radius > 0 ? 'radius' : 'noSolution');
+let best = null;
+for (const c of cands) {
+const t1 = trimSupport(o1, c.T1), t2 = trimSupport(o2, c.T2);
+if (!t1 || !t2)
+continue;
+if (radius > 0) {
+const a = filletArc(c.C, radius, c.T1, c.T2, t1.k);
+const tc2 = perp(norm(sub(c.T2, c.C)));
+const arrive = a.fromT1 ? tc2 : mulS(tc2, -1);
+if (dot(arrive, t2.k) < 1 - 1e-6)
+continue;
+if (ccwSweep(a.a0, a.a1) > Math.PI + 1e-9 && o1.sup.kind !== 'circle' && o2.sup.kind !== 'circle')
+continue;
+}
+const s = dist(c.T1, o1.p) + dist(c.T2, o2.p);
+if (!best || s < best.s - 1e-9)
+best = { c, s, t1, t2 };
+}
+if (!best)
+return fail(radius > 0 ? 'radius' : 'noSolution');
+const { c, t1, t2 } = best;
+const arcInfo = radius > 0 ? { C: c.C, r: radius, ...filletArc(c.C, radius, c.T1, c.T2, t1.k) } : null;
+return writeBack(o1, o2, { T1: c.T1, T2: c.T2, arc: arcInfo, g1: t1.geo, g2: t2.geo }, trim, 'fillet');
+}
+function parallelFillet(o1, o2, trim) {
+const s1 = o1.sup, s2 = o2.sup;
+const d = norm(sub(s1.b, s1.a)), n = perp(d);
+const gap = dot(sub(s2.a, s1.a), n);
+if (Math.abs(gap) < 1e-9)
+return fail('collinear');
+const r = Math.abs(gap) / 2;
+const tp = dot(sub(o1.p, s1.a), d), L = dist(s1.a, s1.b);
+const endIsB = tp >= L / 2;
+const E1 = endIsB ? s1.b : s1.a, u = endIsB ? d : mulS(d, -1);
+const F = add(E1, mulS(n, gap));
+const C = [(E1[0] + F[0]) / 2, (E1[1] + F[1]) / 2];
+const da = dot(sub(s2.a, F), u), db = dot(sub(s2.b, F), u);
+const g2 = da <= db ? { kind: 'line', a: s2.a, b: F } : { kind: 'line', a: F, b: s2.b };
+if (Math.min(da, db) > -1e-9)
+return fail('noSolution');
+const midCCW = angleOf(C, E1) + Math.PI / 2;
+const fromT1 = dot([Math.cos(midCCW), Math.sin(midCCW)], u) > 0;
+const arc = { C, r, a0: fromT1 ? angleOf(C, E1) : angleOf(C, F), a1: fromT1 ? angleOf(C, F) : angleOf(C, E1), fromT1 };
+return writeBack(o1, o2, { T1: E1, T2: F, arc, g1: s1, g2 }, trim, 'fillet');
+}
+function chamferDistances(lc, spec) {
+if (spec.method === 'distance')
+return { d1: spec.d1, d2: spec.d2 };
+const th = Math.acos(Math.max(-1, Math.min(1, dot(lc.u1, lc.u2))));
+const rest = Math.PI - th - spec.angle;
+if (rest <= 1e-9)
+return 'distance';
+return { d1: spec.length, d2: (spec.length * Math.sin(spec.angle)) / Math.sin(rest) };
+}
+export function chamfer(k1, k2, spec, o = {}) {
+const trim = o.trim !== false;
+const o1 = objOf(k1), o2 = objOf(k2);
+if (!o1 || !o2)
+return fail('unsupported');
+if (o1.sup.kind !== 'line' || o2.sup.kind !== 'line')
+return fail('unsupported');
+if (o1.ent.id === o2.ent.id) {
+if (o1.ent.type !== 'LWPOLYLINE')
+return fail('sameObject');
+return samePolyline(o1, o2, (lc) => {
+const d = chamferDistances(lc, spec);
+if (typeof d === 'string')
+return d;
+return { T1: add(lc.X, mulS(lc.u1, d.d1)), T2: add(lc.X, mulS(lc.u2, d.d2)), d1: d.d1, d2: d.d2, arc: null };
+});
+}
+const lc = lineCorner(o1, o2);
+if (typeof lc === 'string')
+return fail(lc);
+const d = chamferDistances(lc, spec);
+if (typeof d === 'string')
+return fail(d);
+if (lc.far1 < d.d1 - 1e-9 || lc.far2 < d.d2 - 1e-9)
+return fail('distance');
+const T1 = add(lc.X, mulS(lc.u1, d.d1)), T2 = add(lc.X, mulS(lc.u2, d.d2));
+const g1 = trimSupport({ ...o1, p: add(T1, lc.u1) }, T1), g2 = trimSupport({ ...o2, p: add(T2, lc.u2) }, T2);
+if (!g1 || !g2)
+return fail('distance');
+return writeBack(o1, o2, { T1, T2, arc: null, g1: g1.geo, g2: g2.geo }, trim, 'chamfer');
+}
+function cornerPolyline(pl, op) {
+const pts = ptsOf(pl), n = pts.length;
+const segs = pl.closed ? n : n - 1;
+const segLen = (k) => dist([pts[k][0], pts[k][1]], [pts[(k + 1) % n][0], pts[(k + 1) % n][1]]);
+const isLine = (k) => Math.abs(pts[k][2] ?? 0) < 1e-12;
+const usedStart = new Array(segs).fill(0), usedEnd = new Array(segs).fill(0);
+const done = new Array(n).fill(null);
+let count = 0, tooShort = 0;
+const order = pl.closed ? [...Array.from({ length: n - 1 }, (_, i) => i + 1), 0] : Array.from({ length: n - 2 }, (_, i) => i + 1);
+for (const v of order) {
+const sin = (v - 1 + n) % n, sout = v;
+if (sin >= segs || sout >= segs || !isLine(sin) || !isLine(sout))
+continue;
+const V = [pts[v][0], pts[v][1]], P = [pts[sin][0], pts[sin][1]], Q = [pts[(v + 1) % n][0], pts[(v + 1) % n][1]];
+const Lin = segLen(sin), Lout = segLen(sout);
+if (Lin < 1e-12 || Lout < 1e-12)
+continue;
+const dIn = norm(sub(V, P)), dOut = norm(sub(Q, V));
+if (Math.abs(cross(dIn, dOut)) < 1e-12)
+continue;
+const r = op(dIn, dOut, V);
+if (!r)
+continue;
+if (r.tIn > Lin - usedStart[sin] + 1e-9 || r.tOut > Lout - usedEnd[sout] + 1e-9) {
+tooShort++;
+continue;
+}
+usedEnd[sin] = r.tIn;
+usedStart[sout] = r.tOut;
+done[v] = { T1: add(V, mulS(dIn, -r.tIn)), T2: add(V, mulS(dOut, r.tOut)), bulge: r.bulge };
+count++;
+}
+const out = [];
+pts.forEach((p, i) => {
+const d = done[i];
+if (!d) {
+out.push(p);
+return;
+}
+out.push([d.T1[0], d.T1[1], d.bulge]);
+out.push([d.T2[0], d.T2[1], p[2] ?? 0, ...p.slice(3)]);
+});
+return { ent: { ...pl, pts: out }, count, tooShort };
+}
+export function filletPolyline(pl, radius) {
+return cornerPolyline(pl, (dIn, dOut) => {
+if (radius <= 0)
+return null;
+const turn = signedAngle(dIn, dOut), th = Math.PI - Math.abs(turn);
+const td = radius / Math.tan(th / 2);
+return { tIn: td, tOut: td, bulge: Math.tan(turn / 4) };
+});
+}
+export function chamferPolyline(pl, spec) {
+return cornerPolyline(pl, (dIn, dOut) => {
+if (spec.method === 'distance')
+return spec.d1 <= 0 && spec.d2 <= 0 ? null : { tIn: spec.d1, tOut: spec.d2, bulge: 0 };
+const th = Math.PI - Math.abs(signedAngle(dIn, dOut)), rest = Math.PI - th - spec.angle;
+if (rest <= 1e-9)
+return null;
+return { tIn: spec.length, tOut: (spec.length * Math.sin(spec.angle)) / Math.sin(rest), bulge: 0 };
+});
+}
+const mid = (e) => [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
+export function filletLines(a, b, radius) {
+const r = fillet({ ent: a, p: mid(a) }, { ent: b, p: mid(b) }, radius);
+if (!r.ok || !r.corner)
+return null;
+const ua = r.updates.find((u) => u.id === a.id)?.ent, ub = r.updates.find((u) => u.id === b.id)?.ent;
+return ua && ub ? { a: ua, b: ub, arc: r.corner } : null;
+}
+export function chamferLines(a, b, d1, d2) {
+const r = chamfer({ ent: a, p: mid(a) }, { ent: b, p: mid(b) }, { method: 'distance', d1, d2 });
+if (!r.ok || !r.corner)
+return null;
+const ua = r.updates.find((u) => u.id === a.id)?.ent, ub = r.updates.find((u) => u.id === b.id)?.ent;
+return ua && ub ? { a: ua, b: ub, line: r.corner } : null;
+}

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"
+ width="512" height="512">
+<defs>
+  <linearGradient id="cdBg" x1="0" y1="0" x2="1" y2="1">
+   <stop offset="0" stop-color="#1C2745"/>
+   <stop offset=".52" stop-color="#0D1220"/>
+   <stop offset="1" stop-color="#06080E"/>
+  </linearGradient>
+  <radialGradient id="cdAur" cx=".24" cy=".1" r=".78">
+   <stop offset="0" stop-color="#7DA2FF" stop-opacity=".62"/>
+   <stop offset=".55" stop-color="#7DA2FF" stop-opacity=".12"/>
+   <stop offset="1" stop-color="#7DA2FF" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="cdBrass" cx=".86" cy=".96" r=".62">
+   <stop offset="0" stop-color="#F0B978" stop-opacity=".42"/>
+   <stop offset="1" stop-color="#F0B978" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="cdWall" gradientUnits="userSpaceOnUse" x1="150" y1="150" x2="362" y2="362">
+   <stop offset="0" stop-color="#CFDCFF"/>
+   <stop offset=".48" stop-color="#7DA2FF"/>
+   <stop offset="1" stop-color="#5A78E8"/>
+  </linearGradient>
+  <linearGradient id="cdSheen" x1="0" y1="0" x2="0" y2="1">
+   <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/>
+   <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="cdRim" x1="0" y1="0" x2="1" y2="1">
+   <stop offset="0" stop-color="#ffffff" stop-opacity=".34"/>
+   <stop offset=".5" stop-color="#ffffff" stop-opacity=".06"/>
+   <stop offset="1" stop-color="#ffffff" stop-opacity=".16"/>
+  </linearGradient>
+  <filter id="cdGlow" x="-40%" y="-40%" width="180%" height="180%">
+   <feGaussianBlur stdDeviation="10" result="b"/>
+   <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+ </defs>
+<rect width="512" height="512"  fill="url(#cdBg)"/>
+     <rect width="512" height="512"  fill="url(#cdAur)"/>
+     <rect width="512" height="512"  fill="url(#cdBrass)"/>
+<g transform="translate(51.19999999999999 51.19999999999999) scale(0.8)"><!-- ═══ المخطّط ═══ جدارٌ خارجيّ · قسمةٌ بفتحةِ بابٍ · قسمةٌ ثانية -->
+ <g fill="none" stroke="url(#cdWall)" stroke-width="21"
+  stroke-linecap="round" stroke-linejoin="round" filter="url(#cdGlow)">
+  <path d="M152 152H360V360H152Z"/>
+  <path d="M258 152V246"/>
+  <path d="M258 312V360"/>
+  <path d="M258 268H360"/>
+ </g>
+ <!-- قوسُ الباب: النحاسُ يعلّمُ ما يُفتَح — توقيعُ المخطّطِ المعماريّ -->
+ <path d="M258 246A66 66 0 0 0 192 312" fill="none" stroke="#F0B978"
+  stroke-width="10" stroke-linecap="round" opacity=".95"/>
+ <!-- شرطةُ المقاسِ تحت المخطّط -->
+ <g stroke="#F0B978" stroke-linecap="round" opacity=".8">
+  <path d="M152 396H360" stroke-width="7"/>
+  <path d="M152 386v20M360 386v20" stroke-width="7"/>
+ </g>
+ <circle cx="374" cy="146" r="12" fill="#F0B978" opacity=".95"/>
+</g>
+</svg>

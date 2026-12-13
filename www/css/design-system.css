@@ -1,0 +1,112 @@
+:root{
+--fs-2xs:11px;
+--fs-xl:18px;
+--fs-2xl:clamp(20px,2.1vw,26px);
+--fs-3xl:clamp(26px,3.4vw,38px);
+--lh-tight:1.2; --lh-snug:1.45; --lh-body:1.6;
+--fw-r:400; --fw-m:500; --fw-sb:600; --fw-b:700;
+--tr-caps:.14em; --tr-wide:.03em; --tr-latin:-.012em;
+--r-xs:6px; --r-sm:var(--r1); --r-md:var(--r2); --r-lg:var(--r3);
+--r-xl:var(--r4); --r-2xl:calc(var(--r4) + 8px);
+--el-1:var(--sh1); --el-2:var(--sh2); --el-3:var(--sh3);
+--glow-ac:0 0 0 1px color-mix(in srgb,var(--ac) 42%,transparent),
+0 10px 30px -12px color-mix(in srgb,var(--ac) 60%,transparent);
+--glow-brand:0 0 0 1px color-mix(in srgb,var(--brand) 40%,transparent),
+0 10px 30px -14px color-mix(in srgb,var(--brand) 55%,transparent);
+--hair:1px solid var(--ln);
+--hair-strong:1px solid var(--ln2);
+--glass-1:color-mix(in srgb,var(--bg2) 72%,transparent);
+--glass-2:color-mix(in srgb,var(--bg3) 84%,transparent);
+--blur-1:14px; --blur-2:26px;
+--sat:1.5;
+--grad-ac:linear-gradient(135deg,
+color-mix(in srgb,var(--ac) 78%,#ffffff) 0%,var(--ac) 58%,
+color-mix(in srgb,var(--ac) 82%,#3b2a8f) 100%);
+--grad-brand:linear-gradient(135deg,
+color-mix(in srgb,var(--brand) 88%,#fff6e8) 0%,var(--brand) 60%,
+color-mix(in srgb,var(--brand) 76%,#c2622a) 100%);
+--grad-surface:linear-gradient(180deg,
+color-mix(in srgb,var(--bg3) 96%,transparent),var(--bg2));
+--grad-sheen:linear-gradient(180deg,
+rgba(255,255,255,.07),rgba(255,255,255,0) 42%);
+--ease-out:cubic-bezier(.16,1,.3,1);
+--ease-in-out:cubic-bezier(.4,0,.2,1);
+--ease-spring:cubic-bezier(.34,1.32,.64,1);
+--t-1:90ms;
+--t-2:140ms;
+--t-3:200ms;
+--t-4:280ms;
+--t-5:420ms;
+--icon-sm:14px; --icon:18px; --icon-lg:22px; --icon-xl:28px;
+--icon-stroke:1.6;
+--tap:44px;
+--chip-h:26px;
+--row-h:38px;
+--hdr-h:52px;
+--field-h:38px;
+}
+body{
+font-size:var(--fs-md);
+line-height:var(--lh-body);
+text-wrap:pretty;
+}
+h1,h2,h3,h4,h5,h6{
+line-height:var(--lh-tight);
+font-weight:var(--fw-sb);
+letter-spacing:0;
+text-wrap:balance;
+margin-block:0 var(--s-8);
+}
+h1{font-size:var(--fs-3xl)}
+h2{font-size:var(--fs-2xl)}
+h3{font-size:var(--fs-xl)}
+h4{font-size:var(--fs-lg)}
+h5,h6{font-size:var(--fs-md)}
+p{margin-block:0 var(--s-8)}
+small{font-size:var(--fs-xs);color:var(--fg3)}
+strong,b{font-weight:var(--fw-sb)}
+code,kbd,samp{
+font-family:var(--mono);font-size:.94em;
+background:color-mix(in srgb,var(--bg4) 88%,transparent);
+border:1px solid var(--ln);border-radius:var(--r-xs);
+padding:1px var(--s-5);
+}
+kbd{font-size:var(--fs-2xs);letter-spacing:0;direction:ltr;
+unicode-bidi:isolate;color:var(--fg2)}
+hr{border:0;border-block-start:var(--hair);margin:var(--s-12) 0}
+a{color:var(--ac);text-underline-offset:3px;
+text-decoration-color:color-mix(in srgb,var(--ac) 45%,transparent)}
+a:hover{text-decoration-color:currentColor}
+.num,.mono,#stPos,#clLive,#log,.vpI,.lcnt,.hp-it .n{
+font-variant-numeric:tabular-nums;
+}
+.ltr,[dir="ltr"]{direction:ltr;unicode-bidi:isolate}
+:focus-visible{
+outline:var(--ring);
+outline-offset:2px;
+box-shadow:0 0 0 5px color-mix(in srgb,var(--ac) 16%,transparent);
+}
+::placeholder{color:var(--fg3);opacity:1}
+:disabled,[aria-disabled="true"]{cursor:not-allowed}
+:disabled:not([data-keep-opacity]){opacity:.5}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{
+background:color-mix(in srgb,var(--thumb) 88%,transparent);
+border-radius:var(--r-pill);border:2px solid transparent;
+background-clip:content-box}
+*::-webkit-scrollbar-thumb:hover{
+background:var(--ln2);background-clip:content-box}
+.ui-surface{
+background:var(--grad-surface);border:var(--hair);
+border-radius:var(--r-lg);box-shadow:var(--el-1)}
+.ui-card{
+background:var(--bg2);border:var(--hair);border-radius:var(--r-md);
+box-shadow:var(--el-1)}
+.ui-hairline{block-size:1px;background:var(--ln);border:0}
+.ui-kbd{
+display:inline-flex;align-items:center;block-size:var(--chip-h);
+padding-inline:var(--s-6);border-radius:var(--r-xs);
+border:var(--hair);background:var(--bg4);color:var(--fg3);
+font-family:var(--mono);font-size:var(--fs-2xs);
+}
